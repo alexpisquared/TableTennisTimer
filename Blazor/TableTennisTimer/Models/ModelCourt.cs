@@ -98,6 +98,7 @@ int  _lessMilliSec = 94_000;
 
     _nextTime = CalculateNextTime(IsRoundedMode, _lessMilliSec);
     NextTime_String = $"{_nextTime:HH:mm:ss}";
+    Task rotationTask = Task.CompletedTask;
 
     while (IsLooping)
     {
@@ -107,6 +108,8 @@ int  _lessMilliSec = 94_000;
       {
         var prev = _selectPeriodInMin;
         await Task.Delay(991);
+        if (rotationTask.IsCompleted)
+          await rotationTask;
         if (prev != _selectPeriodInMin) // if the user changed the time, then reset the timer
         {
           _nextTime = CalculateNextTime(IsRoundedMode);
@@ -143,10 +146,10 @@ int  _lessMilliSec = 94_000;
 
       if (IsLooping)
       {
+        await rotationTask;
         CountdownString = "Rotate";
         StateHasChanged(); // await InvokeAsync(StateHasChanged);
-        await PlayWavFilesAsync("Rotat", 5_590, "cheerfulRotate");
-        await LogToAzureLog($"ttt·Rotation v{version}");
+        rotationTask = PlayRotationAsync();
       }
       else
       {
@@ -155,9 +158,16 @@ int  _lessMilliSec = 94_000;
       }
     } // while (IsLooping)
 
+    await rotationTask;
     await Task.Delay(250); // collides with the "Wake Lock released" sound. ...on NG.
 
     await PlayResource("Chirp", 500);
+  }
+
+  async Task PlayRotationAsync()
+  {
+    await PlayWavFilesAsync("Rotat", 5_590, "cheerfulRotate");
+    await LogToAzureLog($"ttt·Rotation v{version}");
   }
 
   private async Task LogToAzureLog(string dd)
