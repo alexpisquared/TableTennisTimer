@@ -133,7 +133,7 @@ int  _lessMilliSec = 94_000;
           if (((int)secondsLeft + 11) % 20 == 0) // workaround for PWA mode, where the screen lock is not available.
           {
             _ms = _ms > _min ? _ms - 50 : _min;
-            await PlayResource(_audios[_a++ % _audios.Length], _ms);
+            await PlayResource(_audios[_a++ % _audios.Length], _ms, reduceVolume: true);
             //await LogToAzureLog($"ttt·{_ms}");
           }
       } // while (now < _nextTime)
@@ -217,7 +217,7 @@ int  _lessMilliSec = 94_000;
     if (speech is not null)
       await PlayResource(speech);
   }
-  public async Task PlayResource(string filePath, int pauseAtMs = 0)
+  public async Task PlayResource(string filePath, int pauseAtMs = 0, bool reduceVolume = false)
   {
     try
     {
@@ -225,7 +225,7 @@ int  _lessMilliSec = 94_000;
       {
         ArgumentNullException.ThrowIfNull(JSRuntime, "@21");
 
-        _ = await JSRuntime.InvokeAsync<Task>("PlayAudio", filePath);  //, volume); //todo: volume does not work here.
+        _ = await JSRuntime.InvokeAsync<Task>("PlayAudio", filePath, reduceVolume);
 
         LowerLog = $"{DateTime.Now:HH:mm:ss} {pauseAtMs,5} ms  of {filePath}";
 
