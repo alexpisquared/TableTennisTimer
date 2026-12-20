@@ -23,16 +23,11 @@
         <InputCheckbox id="chkRound" @bind-Value="court.IsRoundedMode" />
         <label style="color: #fb0;" for="chkRound">@court.NextTime_String</label>
       </div>
-        <div><span>🟢🔴🟠🟡🔵🟣⭕&nbsp;🟢&nbsp;🟢&nbsp;🟢</span></div>
-      <div><span>🟢&nbsp;On</span></div>
-      <div><span>🔴&nbsp;🟢</span></div>
         *@
-
-      <span>@(_isWakeLocked ? "🟢" : "WakeLock 🔴")&nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; &nbsp; </span>
 
       @if (court.Initiated == false)
       {
-        <button @onclick="@court.StartAsync" class="button" style="color: #0d0; background-color: #050; margin-right: 0; font-size: 26px; font-weight: 600;">Start</button>
+        <button @onclick="@court.Start10Async" class="button" style="color: #0d0; background-color: #050; margin-right: 0; font-size: 26px; font-weight: 600;">Start</button>
       }
       else
       {
@@ -42,7 +37,7 @@
 
     @if (_showWakeLockWarning)
     {
-      <div role="alert" class="centerHoriz">⚠ Wake lock unavailable or released. Low Power Mode may be enabled.</div>
+      <div role="alert" class="centerHoriz">🔴 Wake lock unavailable or released. Low Power Mode may be enabled. 🔴</div>
     }
 
     @if (court.Initiated == false)
@@ -53,7 +48,9 @@
         <div class="absolutePanel">
           <div class="centerHoriz">
             <div class="centerVerti">
-              <button @onclick="@court.StartAsync" class="button" style="color: #0e0; background-color: #050; margin-left: 0; margin-right: 0; font-size: 58px; height: 100px; width: 200px;">Start</button>
+              <button @onclick="@court.Start08Async" class="button" style="color: #0e0; background-color: #050; margin-left: 12px; margin-right: 12px; font-size: 58px; height: 100px; width: 100px;">8</button>
+              <button @onclick="@court.Start10Async" class="button" style="color: #0e0; background-color: #050; margin-left: 12px; margin-right: 12px; font-size: 58px; height: 100px; width: 160px;">Start</button>
+              <button @onclick="@court.Start09Async" class="button" style="color: #0e0; background-color: #050; margin-left: 12px; margin-right: 12px; font-size: 58px; height: 100px; width: 100px;">9</button>
             </div>
           </div>
         </div>
@@ -71,6 +68,7 @@
             <div class="mmss">
               @court.CountdownString
             </div>
+            <span>@(_isWakeLocked ? "" : "🔴 WakeLock is Off")</span>
           </div>
         </div>
       </div>

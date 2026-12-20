@@ -49,7 +49,9 @@ int  _lessMilliSec = 94_000;
       await MainLoopTask();
   }
 
-  public async void StartAsync() => await StartAgain();
+  public async void Start10Async() => await StartAgain();
+  public async void Start08Async() => await StartAgain();
+  public async void Start09Async() => await StartAgain();
   public async void StopButton()
   {
     IsLooping = false;
@@ -81,7 +83,7 @@ int  _lessMilliSec = 94_000;
   {
     SelectPeriodInMin = 10;
     await Task.Delay(0);
-    StartAsync();
+    //Start10Async();
     _lessMilliSec = 0;
   }
 
