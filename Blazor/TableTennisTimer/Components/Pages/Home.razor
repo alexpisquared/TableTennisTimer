@@ -23,8 +23,12 @@
         <InputCheckbox id="chkRound" @bind-Value="court.IsRoundedMode" />
         <label style="color: #fb0;" for="chkRound">@court.NextTime_String</label>
       </div>
+        <div><span>🟢🔴🟠🟡🔵🟣⭕&nbsp;🟢&nbsp;🟢&nbsp;🟢</span></div>
+      <div><span>🟢&nbsp;On</span></div>
+      <div><span>🔴&nbsp;🟢</span></div>
         *@
 
+      <span>WakeLock: @(_isWakeLocked ? "🟢 On " : "🔴 Off")</span>
 
       @if (court.Initiated == false)
       {
@@ -35,12 +39,17 @@
         <button @onclick="@court.StopButton" class="button" style="color: #f05; background-color: #500; margin-right: 0; font-size: 26px; font-weight: 600;">Stop</button>
       }
     </div>
-    
+
+    @if (_showWakeLockWarning)
+    {
+      <div role="alert" class="centerHoriz">⚠ Wake lock unavailable or released. Low Power Mode may be enabled.</div>
+    }
+
     @if (court.Initiated == false)
     {
       <div class="flexHorizontal">
         <div class="backgroundPanel left160" style="border: 0px; background-color: transparent;"></div>
-        @*  <div style="width: 140px; margin-left: 15px;"><InputCheckbox id="chkRound" @bind-Value="court.IsRoundedMode" /><label style="color: #fb0;" for="chkRound">@court.NextTime_String</label></div>*@      
+        @*  <div style="width: 140px; margin-left: 15px;"><InputCheckbox id="chkRound" @bind-Value="court.IsRoundedMode" /><label style="color: #fb0;" for="chkRound">@court.NextTime_String</label></div>*@
         <div class="absolutePanel">
           <div class="centerHoriz">
             <div class="centerVerti">
@@ -139,7 +148,13 @@
   const string eval = "eval", version = "20240722.2200";
   ModelCourt court;
   EditContext editContext; // https://stackoverflow.com/questions/67541036/how-to-use-radiobuttons-and-checkboxes-in-an-asp-net-blazor-page
-  IJSObjectReference? module;
+  Task<IJSObjectReference>? _moduleTask;
+  DotNetObjectReference<Home>? _wakeLockCallback;
+  readonly SemaphoreSlim _wakeLockOperation = new(1, 1);
+  bool _disposing;
+
+  Task<IJSObjectReference> GetModuleAsync() =>
+    _moduleTask ??= JSRuntime.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/Home.razor.js").AsTask();
 
   public Home()
   {
@@ -153,17 +168,16 @@
 
     if (firstRender)
     {
-      module = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./Components/Pages/Home.razor.js");
-      // try { await module.InvokeVoidAsync("toggleWakeLock"); } catch (Exception err) { court.ErrorMsg = $"{err.GetType().Name}.{nameof(ToggleWakeLock)}, {err.Message}"; WriteLine(err); }    if (_isWakeLocked)      await SetWakeLockOff();    else      await SetWakeLockOn();
+      await GetModuleAsync();
     }
   }
 
   protected override async Task OnInitializedAsync()
   {
     await base.OnInitializedAsync();
-    await court.OnInitializedAsync();
     court.JSRuntime = JSRuntime;                          // keep here: is not working from the ctor!!!
     court.WebEventLoggerService = WebEventLoggerService;  // keep here: is not working from the ctor!!!
+    await court.OnInitializedAsync();
     _isWakeLockSupported = await ScreenWakeLockService.IsSupportedAsync();
     // await SetWakeLockOn(); //nogo: nor audio, nor wake lock is working on iPhone from here ==> manual start by user interaction.
     await GetMemberSinceToReport(version);
@@ -212,6 +226,8 @@
 
   WakeLockSentinel? _wakeSentinel;
   bool _isWakeLocked;
+  bool _showWakeLockWarning;
+  int? _releasingWakeLockId;
   bool? _isWakeLockSupported = null;
   async Task ToggleWakeLock()
   {
@@ -222,42 +238,99 @@
 
   async Task SetWakeLockOn()
   {
+    await _wakeLockOperation.WaitAsync();
     try
     {
+      if (_disposing)
+        return;
+
       if (_isWakeLocked)
         court.WLStatus = "Already active!";
       else
       {
-        // await module.InvokeVoidAsync("WakeLock");
-        _wakeSentinel = await ScreenWakeLockService.RequestWakeLockAsync();
+        _showWakeLockWarning = false;
+        if (_wakeSentinel is not null)
+        {
+          _releasingWakeLockId = _wakeSentinel.Id;
+          await ScreenWakeLockService.ReleaseWakeLockAsync(_wakeSentinel);
+          _wakeSentinel = null;
+          _releasingWakeLockId = null;
+        }
 
+        var module = await GetModuleAsync();
+        _wakeLockCallback ??= DotNetObjectReference.Create(this);
+        _wakeSentinel = await ScreenWakeLockService.RequestWakeLockAsync();
         _isWakeLocked = true;
-        court.WLStatus = $"Active!";
+        try
+        {
+          if (!await module.InvokeAsync<bool>("watchWakeLock", _wakeSentinel.JsObjectReference, _wakeLockCallback, _wakeSentinel.Id))
+          {
+            _isWakeLocked = false;
+            _showWakeLockWarning = true;
+          }
+        }
+        catch
+        {
+          await ScreenWakeLockService.ReleaseWakeLockAsync(_wakeSentinel);
+          _wakeSentinel = null;
+          _isWakeLocked = false;
+          throw;
+        }
+        court.WLStatus = _isWakeLocked ? "Active!" : "Released.";
       }
 
       court.ErrorMsg = "";
     }
-    catch (Exception err) { court.ErrorMsg = $"{err.GetType().Name}.{nameof(SetWakeLockOn)}, {err.Message}"; WriteLine(err); }
+    catch (Exception err)
+    {
+      _showWakeLockWarning = true;
+      court.ErrorMsg = $"{err.GetType().Name}.{nameof(SetWakeLockOn)}, {err.Message}";
+      WriteLine(err);
+    }
+    finally
+    {
+      _releasingWakeLockId = null;
+      _wakeLockOperation.Release();
+      if (!_disposing) await InvokeAsync(StateHasChanged);
+    }
   }
+
+  [JSInvokable]
+  public Task WakeLockReleased(int id) => InvokeAsync(() =>
+  {
+    if (!_disposing && _wakeSentinel?.Id == id)
+    {
+      _isWakeLocked = false;
+      if (_releasingWakeLockId != id)
+        _showWakeLockWarning = true;
+      court.WLStatus = "Released.";
+      StateHasChanged();
+    }
+  });
+
   async Task SetWakeLockOff()
   {
+    await _wakeLockOperation.WaitAsync();
     try
     {
-      if (_isWakeLocked)
+      if (_wakeSentinel is not null)
       {
-        _isWakeLocked = false;
-
-        // await module.InvokeVoidAsync("WakeUnlock");
-        if (_wakeSentinel is not null)
-        {
-          await ScreenWakeLockService.ReleaseWakeLockAsync(_wakeSentinel);
-          _wakeSentinel = null;
-        }
+        _releasingWakeLockId = _wakeSentinel.Id;
+        await ScreenWakeLockService.ReleaseWakeLockAsync(_wakeSentinel);
+        _wakeSentinel = null;
       }
 
+      _isWakeLocked = false;
+      _showWakeLockWarning = false;
       court.WLStatus = "Released.";
     }
     catch (Exception err) { court.ErrorMsg = $"{err.GetType().Name}.{nameof(SetWakeLockOff)}, {err.Message}"; WriteLine(err); }
+    finally
+    {
+      _releasingWakeLockId = null;
+      _wakeLockOperation.Release();
+      if (!_disposing) await InvokeAsync(StateHasChanged);
+    }
   }
 
   async Task<string>
@@ -292,9 +365,11 @@
   {
     WriteLine("▄▀▄▀▄▀▄▀▄▀▄▀▄▀▄▀▄▀  DisposeAsync() ");
 
+    _disposing = true;
     court.StopTimer();
     await SetWakeLockOff();
-    if (module is not null) await module.DisposeAsync();
+    _wakeLockCallback?.Dispose();
+    if (_moduleTask is not null) await (await _moduleTask).DisposeAsync();
   }
   public bool IsDisposed { get; private set; }
   public async void Dispose()
@@ -303,10 +378,7 @@
     if (IsDisposed)
       return;
 
-    court.StopTimer();
-    await SetWakeLockOff();
-    if (module is not null) await module.DisposeAsync();
-
+    await DisposeAsync();
     IsDisposed = true;
   }
 
