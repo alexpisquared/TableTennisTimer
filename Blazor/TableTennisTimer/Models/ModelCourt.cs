@@ -39,6 +39,7 @@ int  _lessMilliSec = 94_000;
 
   async Task StartAgain()
   {
+    IsRoundedMode = false;
     Initiated = IsSelected = true;
     await PlayResource("Intro");
     SetWakeLockOn.Invoke();
@@ -62,6 +63,7 @@ int  _lessMilliSec = 94_000;
   }
 
   public List<PlayPeriod> PlayPeriods { get; set; } = [new(10), new(15)];
+  public string SelectedTimeString => $"{_selectPeriodInMin}:00";
 
   [Parameter] public bool Initiated { get; set; } = false;
   [Parameter] public bool IsSelected { get; set; } = false;
@@ -96,7 +98,7 @@ int  _lessMilliSec = 94_000;
   public async Task MainLoopTask()
   {
     IsLooping = true;
-    IsRoundedMode = (CalculateNextTime(true) - DateTimeOffset.Now).TotalMinutes > 8.26;
+    IsRoundedMode = false;
 
     _nextTime = CalculateNextTime(IsRoundedMode, _lessMilliSec);
     NextTime_String = $"{_nextTime:HH:mm:ss}";
@@ -121,7 +123,8 @@ int  _lessMilliSec = 94_000;
         now = DateTimeOffset.Now;
         var secondsLeft = (_nextTime - now).TotalSeconds;
         CountdownString = $"{_nextTime - now:m\\:ss}";
-        Progress = 100 * ((_selectPeriodInMin * 60) - secondsLeft) / (_selectPeriodInMin * 60);
+        var durationSeconds = _selectPeriodInMin * 60;
+        Progress = durationSeconds == 0 ? 100 : 100 * (durationSeconds - secondsLeft) / durationSeconds;
         Regress = 100 - Progress;
 
         StateHasChanged(); // await InvokeAsync(StateHasChanged);
