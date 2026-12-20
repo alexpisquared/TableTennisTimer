@@ -129,13 +129,12 @@ int  _lessMilliSec = 94_000;
           await PlayWavFilesAsync("LastM", 1410, "cheerfulLastMinute");
           await Task.Delay(1_640);
         }
-        else
-          if (((int)secondsLeft + 11) % 20 == 0) // workaround for PWA mode, where the screen lock is not available.
-          {
-            _ms = _ms > _min ? _ms - 50 : _min;
-            await PlayResource(_audios[_a++ % _audios.Length], _ms, reduceVolume: true);
-            //await LogToAzureLog($"ttt·{_ms}");
-          }
+        //else  if (((int)secondsLeft + 11) % 20 == 0) // workaround for PWA mode, where the screen lock is not available.
+        //  {
+        //    _ms = _ms > _min ? _ms - 50 : _min;
+        //    await PlayResource(_audios[_a++ % _audios.Length], _ms, reduceVolume: true);
+        //  }
+
       } // while (now < _nextTime)
 
       _nextTime = CalculateNextTime(IsRoundedMode);

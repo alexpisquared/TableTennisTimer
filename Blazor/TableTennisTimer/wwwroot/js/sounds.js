@@ -15,7 +15,7 @@ window.PlayAudio = async (elementName, reduceVolume = false) => {
 
   if (reduceVolume) {
     originalVolumes.set(audio, audio.volume);
-    audio.volume *= 0.1;
+    audio.volume *= 0.01;
   }
 
   try {
