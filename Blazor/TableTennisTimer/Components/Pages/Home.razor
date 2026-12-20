@@ -50,7 +50,7 @@
             <div class="centerVerti durationCenter">
               <div class="durationControl">
                 <div class="durationValue">@court.SelectedTimeString</div>
-                <input type="range" class="durationSlider" min="0" max="10" step="1"
+                <input type="range" class="durationSlider" min="0" max="10" step=".5"
                        @bind="court.SelectPeriodInMin" @bind:event="oninput" />
               </div>
               <button @onclick="@court.Start10Async" class="button durationStart">Start</button>

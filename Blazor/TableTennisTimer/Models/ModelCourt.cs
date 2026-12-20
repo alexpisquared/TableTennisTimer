@@ -24,11 +24,13 @@ int  _lessMilliSec = 94_000;
   const bool isDebug = false;
 #endif
 
-  int _selectPeriodInMin; public int SelectPeriodInMin
+  double _selectPeriodInMin; public double SelectPeriodInMin
   {
     get => _selectPeriodInMin;
     set { _selectPeriodInMin = value; IsSelected = true; SetNextTimesString(); }
   }
+  double _countdownDurationInMin = 10;
+  bool _firstCountdownPending = true;
   bool _isRoundedMode = true; public bool IsRoundedMode { get => _isRoundedMode; set { _isRoundedMode = value; SetNextTimesString(); } }
 
   void SetNextTimesString()
@@ -40,6 +42,8 @@ int  _lessMilliSec = 94_000;
   async Task StartAgain()
   {
     IsRoundedMode = false;
+    _countdownDurationInMin = _selectPeriodInMin;
+    _firstCountdownPending = true;
     Initiated = IsSelected = true;
     await PlayResource("Intro");
     SetWakeLockOn.Invoke();
@@ -63,7 +67,7 @@ int  _lessMilliSec = 94_000;
   }
 
   public List<PlayPeriod> PlayPeriods { get; set; } = [new(10), new(15)];
-  public string SelectedTimeString => $"{_selectPeriodInMin}:00";
+  public string SelectedTimeString => $"{_selectPeriodInMin,4:N1} min";
 
   [Parameter] public bool Initiated { get; set; } = false;
   [Parameter] public bool IsSelected { get; set; } = false;
@@ -83,9 +87,7 @@ int  _lessMilliSec = 94_000;
   }
   public async Task OnInitializedAsync()
   {
-    SelectPeriodInMin = 10;
-    await Task.Delay(0);
-    //Start10Async();
+    SelectPeriodInMin = 8.5;
     _lessMilliSec = 0;
   }
 
@@ -100,7 +102,7 @@ int  _lessMilliSec = 94_000;
     IsLooping = true;
     IsRoundedMode = false;
 
-    _nextTime = CalculateNextTime(IsRoundedMode, _lessMilliSec);
+    _nextTime = CalculateNextTime(IsRoundedMode, _lessMilliSec, _countdownDurationInMin);
     NextTime_String = $"{_nextTime:HH:mm:ss}";
     Task rotationTask = Task.CompletedTask;
 
@@ -110,20 +112,20 @@ int  _lessMilliSec = 94_000;
 
       while (IsLooping && now < _nextTime)
       {
-        var prev = _selectPeriodInMin;
+        var prev = _countdownDurationInMin;
         await Task.Delay(991);
         if (rotationTask.IsCompleted)
           await rotationTask;
-        if (prev != _selectPeriodInMin) // if the user changed the time, then reset the timer
+        if (prev != _countdownDurationInMin)
         {
-          _nextTime = CalculateNextTime(IsRoundedMode);
+          _nextTime = CalculateNextTime(IsRoundedMode, 0, _countdownDurationInMin);
           NextTime_String = $"{_nextTime:HH:mm:ss}";
         }
 
         now = DateTimeOffset.Now;
         var secondsLeft = (_nextTime - now).TotalSeconds;
         CountdownString = $"{_nextTime - now:m\\:ss}";
-        var durationSeconds = _selectPeriodInMin * 60;
+        var durationSeconds = _countdownDurationInMin * 60;
         Progress = durationSeconds == 0 ? 100 : 100 * (durationSeconds - secondsLeft) / durationSeconds;
         Regress = 100 - Progress;
 
@@ -142,7 +144,13 @@ int  _lessMilliSec = 94_000;
 
       } // while (now < _nextTime)
 
-      _nextTime = CalculateNextTime(IsRoundedMode);
+      if (_firstCountdownPending)
+      {
+        _firstCountdownPending = false;
+        _countdownDurationInMin = 10;
+      }
+
+      _nextTime = CalculateNextTime(IsRoundedMode, 0, _countdownDurationInMin);
 
       NextTime_String = isDebug ? $"{NextTime_String}\n{_nextTime:HH:mm:ss.fff}" : $"{_nextTime:HH:mm:ss}";
 
@@ -184,12 +192,16 @@ int  _lessMilliSec = 94_000;
     LowerLog = await WebEventLoggerService.LogEventAsync(/*"memberSince",*/ WebEventLog);
   }
 
-  DateTimeOffset CalculateNextTime(bool isRounded, int lessMiliSeconds = 0)
+  DateTimeOffset CalculateNextTime(bool isRounded, int lessMiliSeconds = 0, double? durationInMin = null)
   {
+    var duration = durationInMin ?? _selectPeriodInMin;
     var now = DateTimeOffset.Now;
+    if (duration <= 0)
+      return now;
+
     return isRounded ?
-      now.AddMinutes(_selectPeriodInMin - (now.Minute % _selectPeriodInMin)).AddSeconds(-now.Second).AddMilliseconds(-now.Millisecond) :
-      now.AddMinutes(_selectPeriodInMin).AddMilliseconds(-200 - lessMiliSeconds);
+      now.AddMinutes(duration - (now.Minute % duration)).AddSeconds(-now.Second).AddMilliseconds(-now.Millisecond) :
+      now.AddMinutes(duration).AddMilliseconds(-200 - lessMiliSeconds);
   }
 
   public async void HardRefresh()
